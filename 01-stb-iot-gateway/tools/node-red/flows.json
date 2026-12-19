@@ -1,0 +1,342 @@
+[
+  {
+    "id": "tab-scada-gateway",
+    "type": "tab",
+    "label": "Modbus RTU -> MQTT Gateway",
+    "disabled": false,
+    "info": "Membaca sensor 4-20mA dan Pulse melalui USB-to-RS485 (/dev/ttyRS485) lalu mengirim data ke EMQX Broker via Tailscale VPN."
+  },
+  {
+    "id": "cfg-modbus-rtu",
+    "type": "modbus-client",
+    "name": "USB-RS485 Modbus RTU",
+    "clienttype": "serial",
+    "bufferCommands": true,
+    "stateLogEnabled": false,
+    "queueLogEnabled": false,
+    "failureLogEnabled": true,
+    "tcpHost": "127.0.0.1",
+    "tcpPort": "502",
+    "tcpType": "DEFAULT",
+    "serialPort": "${RS485_DEVICE}",
+    "serialType": "RTU-BUFFERD",
+    "serialBaudrate": "${MODBUS_BAUDRATE}",
+    "serialDatabits": "8",
+    "serialStopbits": "1",
+    "serialParity": "none",
+    "serialConnectionDelay": "100",
+    "serialAsciiResponseStartDelimiter": "0x3A",
+    "unit_id": "${MODBUS_SLAVE_ID}",
+    "commandDelay": "50",
+    "clientTimeout": "1500",
+    "reconnectOnTimeout": true,
+    "reconnectTimeout": "2000",
+    "parallelUnitIdsAllowed": false,
+    "showErrors": true,
+    "showWarnings": true,
+    "logIOActivities": false
+  },
+  {
+    "id": "cfg-mqtt-emqx",
+    "type": "mqtt-broker",
+    "name": "EMQX Server (Tailscale)",
+    "broker": "${MQTT_BROKER_HOST}",
+    "port": "${MQTT_BROKER_PORT}",
+    "clientid": "",
+    "autoConnect": true,
+    "usetls": false,
+    "protocolVersion": "4",
+    "keepalive": "30",
+    "cleansession": true,
+    "autoUnsubscribe": true,
+    "birthTopic": "scada/stb-hg680p-01/status",
+    "birthQos": "1",
+    "birthRetain": "true",
+    "birthPayload": "{\"status\":\"ONLINE\",\"source\":\"mqtt-birth\"}",
+    "birthMsg": {},
+    "closeTopic": "scada/stb-hg680p-01/status",
+    "closeQos": "1",
+    "closeRetain": "true",
+    "closePayload": "{\"status\":\"OFFLINE\",\"source\":\"mqtt-close\"}",
+    "closeMsg": {},
+    "willTopic": "scada/stb-hg680p-01/status",
+    "willQos": "1",
+    "willRetain": "true",
+    "willPayload": "{\"status\":\"OFFLINE\",\"source\":\"mqtt-lwt\"}",
+    "willMsg": {},
+    "userProps": "",
+    "sessionExpiry": ""
+  },
+  {
+    "id": "inj-poll-modbus",
+    "type": "inject",
+    "z": "tab-scada-gateway",
+    "name": "Poll Sensor (Tiap 2 Detik)",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "2",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "5",
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 160,
+    "y": 120,
+    "wires": [
+      [
+        "fn-build-modbus-req"
+      ]
+    ]
+  },
+  {
+    "id": "fn-build-modbus-req",
+    "type": "function",
+    "z": "tab-scada-gateway",
+    "name": "Request Holding/Input Reg (4 Reg)",
+    "func": "const unitId = parseInt(env.get('MODBUS_SLAVE_ID') || '1', 10);\n// FC 4 = Read Input Registers (umum untuk modul Analog Input 4-20mA).\n// Jika modul Anda memakai Holding Registers, ubah fc: 4 menjadi fc: 3.\nmsg.payload = {\n    fc: 4,\n    unitid: unitId,\n    address: 0,\n    quantity: 4\n};\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 430,
+    "y": 120,
+    "wires": [
+      [
+        "mb-flex-getter"
+      ]
+    ]
+  },
+  {
+    "id": "mb-flex-getter",
+    "type": "modbus-flex-getter",
+    "z": "tab-scada-gateway",
+    "name": "Baca Modbus RTU",
+    "showStatusActivities": true,
+    "showErrors": true,
+    "showWarnings": true,
+    "logIOActivities": false,
+    "server": "cfg-modbus-rtu",
+    "useIOFile": false,
+    "ioFile": "",
+    "useIOForPayload": false,
+    "emptyMsgOnFail": false,
+    "keepMsgProperties": false,
+    "delayOnStart": true,
+    "startDelayTime": "3",
+    "x": 690,
+    "y": 120,
+    "wires": [
+      [
+        "fn-scale-telemetry"
+      ],
+      []
+    ]
+  },
+  {
+    "id": "fn-scale-telemetry",
+    "type": "function",
+    "z": "tab-scada-gateway",
+    "name": "Konversi 4-20mA & Pulse -> JSON",
+    "func": "const regs = Array.isArray(msg.payload) ? msg.payload : (msg.payload && msg.payload.data) || [];\nif (regs.length === 0) {\n    return null;\n}\n\nconst gatewayId = env.get('GATEWAY_ID') || 'stb-hg680p-01';\nconst prefix = env.get('MQTT_TOPIC_PREFIX') || 'scada';\nconst slaveId = parseInt(env.get('MODBUS_SLAVE_ID') || '1', 10);\nconst rawMin = parseFloat(env.get('RAW_MIN') || '4000');\nconst rawMax = parseFloat(env.get('RAW_MAX') || '20000');\nconst engMin = parseFloat(env.get('ENG_MIN') || '0');\nconst engMax = parseFloat(env.get('ENG_MAX') || '100');\nconst engUnit = env.get('ENG_UNIT') || 'bar';\n\n// Register 0: Channel 1 Analog 4-20mA\nconst rawCh1 = Number(regs[0] ?? 0);\nconst ratio = (rawMax !== rawMin) ? (rawCh1 - rawMin) / (rawMax - rawMin) : 0;\nconst currentMa = Number((4 + ratio * 16).toFixed(3));\nconst engValue = Number((engMin + ratio * (engMax - engMin)).toFixed(3));\n\n// Register 1: Channel 2 Analog (jika ada)\nconst rawCh2 = Number(regs[1] ?? 0);\nconst ratio2 = (rawMax !== rawMin) ? (rawCh2 - rawMin) / (rawMax - rawMin) : 0;\nconst currentMaCh2 = Number((4 + ratio2 * 16).toFixed(3));\n\n// Register 2 & 3: Pulse Counter & Pulse Frequency (opsional untuk Pulse Generator)\nconst pulseCount = Number(regs[2] ?? 0);\nconst pulseHz = Number(((regs[3] ?? 0) / 10).toFixed(2));\n\nlet status = 'NORMAL';\nif (currentMa < 3.8) {\n    status = 'WIRE_BREAK';\n} else if (currentMa > 20.5) {\n    status = 'OVER_RANGE';\n} else if (currentMa >= 18.0) {\n    status = 'HIGH_ALARM';\n}\n\nmsg.topic = `${prefix}/${gatewayId}/telemetry`;\nmsg.payload = {\n    ts: Date.now(),\n    gateway_id: gatewayId,\n    slave_id: slaveId,\n    channel: 1,\n    raw_value: rawCh1,\n    current_ma: currentMa,\n    current_ma_ch2: currentMaCh2,\n    eng_value: engValue,\n    eng_unit: engUnit,\n    pulse_count: pulseCount,\n    pulse_hz: pulseHz,\n    status: status,\n    source: 'modbus-rtu'\n};\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 960,
+    "y": 120,
+    "wires": [
+      [
+        "mqtt-out-telemetry",
+        "dbg-telemetry"
+      ]
+    ]
+  },
+  {
+    "id": "mqtt-out-telemetry",
+    "type": "mqtt out",
+    "z": "tab-scada-gateway",
+    "name": "Kirim ke EMQX Broker",
+    "topic": "",
+    "qos": "1",
+    "retain": "false",
+    "respTopic": "",
+    "contentType": "",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "cfg-mqtt-emqx",
+    "x": 1240,
+    "y": 120,
+    "wires": []
+  },
+  {
+    "id": "dbg-telemetry",
+    "type": "debug",
+    "z": "tab-scada-gateway",
+    "name": "Log Telemetry",
+    "active": false,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": true,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "payload.current_ma",
+    "statusType": "msg",
+    "x": 1220,
+    "y": 180,
+    "wires": []
+  },
+  {
+    "id": "catch-modbus-err",
+    "type": "catch",
+    "z": "tab-scada-gateway",
+    "name": "Tangkap Error Modbus",
+    "scope": [
+      "mb-flex-getter"
+    ],
+    "uncaught": false,
+    "x": 160,
+    "y": 240,
+    "wires": [
+      [
+        "fn-format-err"
+      ]
+    ]
+  },
+  {
+    "id": "fn-format-err",
+    "type": "function",
+    "z": "tab-scada-gateway",
+    "name": "Kirim Alert Status Gateway",
+    "func": "const gatewayId = env.get('GATEWAY_ID') || 'stb-hg680p-01';\nconst prefix = env.get('MQTT_TOPIC_PREFIX') || 'scada';\nmsg.topic = `${prefix}/${gatewayId}/status`;\nmsg.payload = {\n    ts: Date.now(),\n    gateway_id: gatewayId,\n    status: 'MODBUS_ERROR',\n    detail: (msg.error && msg.error.message) ? msg.error.message : 'RS485 read timeout',\n    source: 'stb-gateway'\n};\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 430,
+    "y": 240,
+    "wires": [
+      [
+        "mqtt-out-status"
+      ]
+    ]
+  },
+  {
+    "id": "inj-heartbeat",
+    "type": "inject",
+    "z": "tab-scada-gateway",
+    "name": "Heartbeat Gateway (30s)",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "30",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "10",
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 170,
+    "y": 320,
+    "wires": [
+      [
+        "fn-heartbeat"
+      ]
+    ]
+  },
+  {
+    "id": "fn-heartbeat",
+    "type": "function",
+    "z": "tab-scada-gateway",
+    "name": "Status Online Gateway",
+    "func": "const gatewayId = env.get('GATEWAY_ID') || 'stb-hg680p-01';\nconst prefix = env.get('MQTT_TOPIC_PREFIX') || 'scada';\nmsg.topic = `${prefix}/${gatewayId}/status`;\nmsg.payload = {\n    ts: Date.now(),\n    gateway_id: gatewayId,\n    status: 'ONLINE',\n    detail: 'Gateway Wi-Fi & Node-RED aktif',\n    source: 'heartbeat'\n};\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 420,
+    "y": 320,
+    "wires": [
+      [
+        "mqtt-out-status"
+      ]
+    ]
+  },
+  {
+    "id": "mqtt-out-status",
+    "type": "mqtt out",
+    "z": "tab-scada-gateway",
+    "name": "Kirim Status Gateway",
+    "topic": "",
+    "qos": "1",
+    "retain": "true",
+    "respTopic": "",
+    "contentType": "",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "cfg-mqtt-emqx",
+    "x": 720,
+    "y": 280,
+    "wires": []
+  },
+  {
+    "id": "inj-sim-manual",
+    "type": "inject",
+    "z": "tab-scada-gateway",
+    "name": "Simulasi Uji MQTT (Klik Manual)",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 190,
+    "y": 420,
+    "wires": [
+      [
+        "fn-sim-data"
+      ]
+    ]
+  },
+  {
+    "id": "fn-sim-data",
+    "type": "function",
+    "z": "tab-scada-gateway",
+    "name": "Data Uji 4-20mA Dummy",
+    "func": "const simMa = Number((4 + Math.random() * 16).toFixed(2));\nconst raw = Math.round(4000 + ((simMa - 4) / 16) * 16000);\nconst prevPulse = context.get('pulse') || 0;\nconst nextPulse = prevPulse + Math.floor(Math.random() * 5 + 1);\ncontext.set('pulse', nextPulse);\nmsg.payload = [raw, raw, nextPulse, Math.round(Math.random() * 50)];\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 460,
+    "y": 420,
+    "wires": [
+      [
+        "fn-scale-telemetry"
+      ]
+    ]
+  }
+]

@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SCADA HMI - STB HG680P IoT Gateway</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="dot" id="ws-dot"></span>
+      <div>
+        <h1>SCADA HMI &amp; Telemetry Monitor</h1>
+        <p class="subtitle">STB HG680P (Wi-Fi + Tailscale + Modbus RTU 4–20mA / Pulse) &rarr; EMQX &rarr; TimescaleDB</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span class="badge" id="ws-status">Menghubungkan WS...</span>
+      <span class="badge" id="mqtt-status">MQTT: -</span>
+      <button id="btn-simulate" class="btn-primary" title="Kirim data uji ke TimescaleDB &amp; WebSocket">
+        + Simulasi 4–20mA
+      </button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- KPI Cards -->
+    <section class="grid-kpi">
+      <article class="card kpi-card">
+        <div class="card-header">
+          <span>Arus Loop 4–20 mA (CH1)</span>
+          <span class="pill" id="sensor-status">MENUNGGU</span>
+        </div>
+        <div class="gauge-wrap">
+          <svg viewBox="0 0 200 115" class="gauge-svg" aria-label="4-20mA Gauge">
+            <path d="M 20 100 A 80 80 0 0 1 180 100" class="gauge-bg" />
+            <path d="M 20 100 A 80 80 0 0 1 180 100" class="gauge-arc" id="gauge-arc" />
+          </svg>
+          <div class="gauge-value">
+            <span id="val-ma">--.--</span><small> mA</small>
+          </div>
+        </div>
+        <div class="kpi-meta">
+          <span>Raw: <strong id="val-raw">-</strong></span>
+          <span>CH2: <strong id="val-ma2">--.-- mA</strong></span>
+        </div>
+      </article>
+
+      <article class="card kpi-card">
+        <div class="card-header">
+          <span>Nilai Proses (Engineering)</span>
+          <span class="pill neutral" id="val-gateway">stb-hg680p-01</span>
+        </div>
+        <div class="big-stat">
+          <span id="val-eng">--.--</span>
+          <small id="val-unit">bar</small>
+        </div>
+        <div class="progress-bar">
+          <div class="progress-fill" id="eng-bar" style="width: 0%"></div>
+        </div>
+        <div class="kpi-meta">
+          <span>Skala: 0 – 100%</span>
+          <span>Slave ID: <strong id="val-slave">1</strong></span>
+        </div>
+      </article>
+
+      <article class="card kpi-card">
+        <div class="card-header">
+          <span>Pulse Generator / Counter</span>
+          <span class="pill neutral">MODBUS CH3-4</span>
+        </div>
+        <div class="big-stat">
+          <span id="val-pulse">0</span>
+          <small>pulses</small>
+        </div>
+        <div class="kpi-meta">
+          <span>Frekuensi: <strong id="val-hz">0.0 Hz</strong></span>
+          <span>Update: <strong id="val-time">-</strong></span>
+        </div>
+      </article>
+
+      <article class="card kpi-card">
+        <div class="card-header">
+          <span>Status Gateway &amp; Koneksi</span>
+          <span class="pill" id="gw-pill">UNKNOWN</span>
+        </div>
+        <div class="gateway-details">
+          <div><span>Sumber</span><strong id="val-source">-</strong></div>
+          <div><span>Database</span><strong id="db-status">-</strong></div>
+          <div><span>Link Cepat</span>
+            <strong>
+              <a id="link-grafana" href="http://localhost:3000" target="_blank" rel="noreferrer">Grafana</a> &bull;
+              <a id="link-emqx" href="http://localhost:18083" target="_blank" rel="noreferrer">EMQX</a> &bull;
+              <a href="/api/v1/latest" target="_blank" rel="noreferrer">API</a>
+            </strong>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- Chart & Alarms -->
+    <section class="grid-main">
+      <article class="card chart-card">
+        <div class="card-header">
+          <span>Tren Real-Time Arus 4–20mA</span>
+          <span class="muted">60 Data Terakhir (WebSocket Live)</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="trend-chart" width="900" height="300"></canvas>
+        </div>
+      </article>
+
+      <article class="card alarm-card">
+        <div class="card-header">
+          <span>Log Alarm &amp; Wire-Break (&lt;3.8mA / &gt;18mA)</span>
+          <button id="btn-refresh-alarms" class="btn-ghost">Refresh</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Waktu</th>
+                <th>Gateway</th>
+                <th>Arus</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="alarm-tbody">
+              <tr><td colspan="4" class="muted center">Belum ada alarm tercatat</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+# Aturan udev permanen untuk USB-to-RS485 Converter di Linux (Armbian STB HG680P)
+# Membuat symlink konsisten /dev/ttyRS485 meskipun port USB berpindah atau setelah mati listrik.
+
+# 1. WCH CH340 / CH341 USB-Serial (paling umum di USB-RS485 murah)
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="7523", SYMLINK+="ttyRS485", MODE="0666", GROUP="dialout"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="5523", SYMLINK+="ttyRS485", MODE="0666", GROUP="dialout"
+
+# 2. FTDI FT232R / FT232H USB-RS485 (industri)
+SUBSYSTEM=="tty", ATTRS{idVendor}=="0403", ATTRS{idProduct}=="6001", SYMLINK+="ttyRS485", MODE="0666", GROUP="dialout"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="0403", ATTRS{idProduct}=="6015", SYMLINK+="ttyRS485", MODE="0666", GROUP="dialout"
+
+# 3. Silicon Labs CP2102 / CP2104
+SUBSYSTEM=="tty", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea60", SYMLINK+="ttyRS485", MODE="0666", GROUP="dialout"
+
+# 4. Prolific PL2303
+SUBSYSTEM=="tty", ATTRS{idVendor}=="067b", ATTRS{idProduct}=="2303", SYMLINK+="ttyRS485", MODE="0666", GROUP="dialout"

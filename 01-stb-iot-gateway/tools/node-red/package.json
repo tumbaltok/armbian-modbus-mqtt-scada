@@ -1,0 +1,8 @@
+{
+  "name": "stb-hg680p-iot-gateway",
+  "version": "1.0.0",
+  "description": "Node-RED Modbus RTU to MQTT IoT Gateway dependencies for STB HG680P",
+  "dependencies": {
+    "node-red-contrib-modbus": "^5.43.0"
+  }
+}

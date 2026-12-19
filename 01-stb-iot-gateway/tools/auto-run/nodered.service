@@ -1,0 +1,21 @@
+[Unit]
+Description=STB HG680P Node-RED IoT Gateway (Modbus RTU to MQTT)
+Documentation=http://nodered.org/docs/hardware/raspberrypi.html
+Wants=network-online.target tailscaled.service
+After=network-online.target tailscaled.service
+
+[Service]
+Type=simple
+User=root
+Group=root
+WorkingDirectory=/root/.node-red
+EnvironmentFile=-/etc/stb-gateway.env
+Nice=5
+ExecStart=/usr/bin/env node-red-pi --max-old-space-size=512 -v
+KillSignal=SIGINT
+Restart=always
+RestartSec=5
+SyslogIdentifier=Node-RED
+
+[Install]
+WantedBy=multi-user.target

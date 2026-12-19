@@ -1,0 +1,30 @@
+# Environment & secrets
+.env
+*.env.local
+01-stb-iot-gateway/.env
+02-scada-server/.env
+
+# Downloaded OS images & temporary driver builds
+*.img
+*.img.xz
+*.tar.gz
+*.zip
+01-stb-iot-gateway/os/armbian/downloads/
+01-stb-iot-gateway/os/wifi-rtl8189fs/src/
+
+# Node.js / Node-RED runtime artifacts
+node_modules/
+.node-red-runtime/
+
+# Python cache
+__pycache__/
+*.py[cod]
+.venv/
+
+# Docker volumes / local data
+02-scada-server/data/
+02-scada-server/logs/
+
+# OS files
+.DS_Store
+Thumbs.db

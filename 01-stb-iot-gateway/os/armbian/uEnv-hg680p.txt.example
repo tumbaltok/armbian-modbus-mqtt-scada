@@ -1,0 +1,13 @@
+# Contoh isi /boot/uEnv.txt untuk STB FiberHome HG680P (Amlogic S905X)
+# Pastikan hanya baris FDT yang sesuai dengan file .dtb yang ada di /boot/dtb/amlogic/
+
+LINUX=/zImage
+INITRD=/uInitrd
+
+# Prioritas 1 (direkomendasikan agar Wi-Fi internal RTL8189FS SDIO menyala):
+FDT=/dtb/amlogic/meson-gxl-s905x-hg680p.dtb
+
+# Prioritas 2 (fallback jika file hg680p.dtb tidak tersedia di image):
+# FDT=/dtb/amlogic/meson-gxl-s905x-p212.dtb
+
+APPEND=root=LABEL=ROOTFS rootflags=data=writeback rw console=ttyAML0,115200n8 console=tty0 no_console_suspend consoleblank=0 fsck.fix=yes fsck.repair=yes net.ifnames=0

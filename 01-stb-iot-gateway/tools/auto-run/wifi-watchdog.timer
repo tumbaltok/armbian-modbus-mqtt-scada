@@ -1,0 +1,11 @@
+[Unit]
+Description=Run STB HG680P Watchdog every 60 seconds
+
+[Timer]
+OnBootSec=45s
+OnUnitActiveSec=60s
+AccuracySec=5s
+Unit=wifi-watchdog.service
+
+[Install]
+WantedBy=timers.target

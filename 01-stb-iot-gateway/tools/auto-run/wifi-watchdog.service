@@ -1,0 +1,7 @@
+[Unit]
+Description=STB HG680P Wi-Fi, Tailscale & Node-RED Watchdog Check
+After=network.target NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/stb-wifi-watchdog.sh
