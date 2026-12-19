@@ -2,6 +2,8 @@
 
 Repositori modular untuk membangun sistem **IIoT / SCADA** dari nol menggunakan **STB FiberHome HG680P** (Armbian Linux ARM64) sebagai **IoT Gateway** via **Wi-Fi + Tailscale VPN**, yang membaca sensor **4–20mA / Pulse Generator** melalui **Modbus RTU (RS485)** dan mengirimkannya ke **SCADA Server** melalui protokol **MQTT (EMQX)** untuk disimpan di **TimescaleDB** serta ditampilkan secara real-time di **Grafana** dan **Web UI/UX**.
 
+> **Panduan Instalasi Lengkap Step-by-Step:** Lihat [GUIDE.md](./GUIDE.md) untuk instruksi detail mulai dari wiring hardware, flashing Armbian, instalasi STB & Server, hingga uji auto-run pasca mati listrik.
+
 ---
 
 ## Arsitektur & Topologi Sistem
